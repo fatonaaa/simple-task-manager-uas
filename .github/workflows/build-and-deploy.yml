@@ -1,16 +1,9 @@
 name: build-and-deploy
 
-# Builds the multi-stage Dockerfile and publishes the image to GHCR on every
-# push to main. Watchtower on x-server (label-scoped to com.centurylinklabs.watchtower.enable=true)
-# polls the registry and rolls the stm container when :latest changes — there
-# is no explicit "deploy" step in this workflow.
-#
-# Image: ghcr.io/ibrah5em/stm
-# Tags:  latest          (always — what Watchtower follows)
-#        sha-<short-sha> (immutable, for rollback / pinning)
-
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -23,9 +16,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: Laravel Automated Testing
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite
+          coverage: none
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Generate application key
+        run: php artisan key:generate
+
+      - name: Run Laravel tests
+        run: php artisan test
+
   build-push:
     name: Build & push image to GHCR
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
